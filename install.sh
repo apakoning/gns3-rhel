@@ -1,0 +1,152 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: MIT
+set -Eeuo pipefail
+trap 'printf "Failed at line %s. Resolve the error above and rerun.\n" "$LINENO" >&2' ERR
+usage() {
+  cat <<'HELP'
+Usage: bash install.sh [--check | --install] [--capture-permissions]
+Run as your desktop user, NOT with sudo. Default: read-only discovery.
+--install              Install dependencies, GNS3 3.0.6 and missing helpers.
+--capture-permissions  With --install: enable group-restricted network capabilities.
+Environment: GNS3_VENV, GNS3_VERSION, GNS3_SOURCE_DIR, UBRIDGE_REF,
+DYNAMIPS_REF, VPCS_REF. Source refs default to upstream default branches;
+existing checkouts are reused without pulling. Record commits for reproducibility.
+HELP
+}
+mode=check
+capture=false
+for arg in "$@"; do
+  case "$arg" in
+    --check) mode=check ;;
+    --install) mode=install ;;
+    --capture-permissions) capture=true ;;
+    -h|--help) usage; exit 0 ;;
+    *) usage >&2; exit 2 ;;
+  esac
+done
+venv=${GNS3_VENV:-$HOME/venvs/gns3}
+sources=${GNS3_SOURCE_DIR:-$HOME/src/gns3-rhel}
+version=${GNS3_VERSION:-3.0.6}
+export PATH="$venv/bin:$HOME/.local/bin:/usr/local/bin:/usr/bin:/usr/sbin:$PATH"
+locate_bin() {
+  local name=$1 p
+  shift
+  for p in "$@"; do if [[ -x "$p" && ! -d "$p" ]]; then printf '%s\n' "$p"; return; fi; done
+  command -v "$name" || return 1
+}
+report() {
+  local name p
+  printf 'OS: '; cat /etc/redhat-release 2>/dev/null || uname -s
+  for name in gns3 gns3server ubridge dynamips vpcs wireshark dumpcap qemu-img; do
+    p=$(locate_bin "$name" 2>/dev/null || true)
+    printf '%-16s %s\n' "$name" "${p:-MISSING}"
+  done
+  p=$(locate_bin qemu-system-x86_64 /usr/libexec/qemu-kvm || true)
+  printf '%-16s %s\n' QEMU "${p:-MISSING}"
+  printf 'Groups: '; id -nG
+  printf 'KVM: '; ls -l /dev/kvm 2>/dev/null || true
+  if command -v getenforce >/dev/null; then getenforce; fi
+  for name in ubridge dumpcap; do
+    p=$(locate_bin "$name" || true)
+    if [[ -n "$p" ]] && command -v getcap >/dev/null; then getcap "$p"; fi
+  done
+  printf '\nExisting configuration and candidate executables (bounded search):\n'
+  for p in "$HOME/venvs" "$HOME/.local" "$HOME/src/gns3" /opt /usr/local /usr/libexec; do
+    if [[ -d "$p" ]]; then
+      find "$p" -maxdepth 5 \( -name gns3 -o -name gns3server -o -name ubridge -o -name dynamips -o -name vpcs -o -name qemu-kvm \) -type f -print 2>/dev/null || true
+    fi
+  done
+  if [[ -d "$HOME/.config/GNS3" ]]; then
+    find "$HOME/.config/GNS3" -maxdepth 3 -type f \( -name '*.conf' -o -name '*.ini' \)
+  fi
+}
+if [[ "$mode" == check ]]; then report; exit 0; fi
+[[ $EUID -ne 0 ]] || { echo 'Run as your normal desktop user; the script uses sudo when needed.' >&2; exit 1; }
+# shellcheck source=/dev/null
+source /etc/os-release
+[[ "$ID" == rhel && "$VERSION_ID" == 9.* && $(uname -m) == x86_64 ]] || {
+  echo 'Installer targets x86_64 RHEL 9. Discovery works on other systems.' >&2; exit 1;
+}
+sudo -v
+# Uses currently enabled repositories. Does not add EPEL or alter subscriptions.
+sudo dnf install -y python3.11 python3.11-pip python3.11-devel gcc gcc-c++ make cmake git \
+  libpcap-devel elfutils-libelf-devel qemu-kvm qemu-img wireshark wireshark-cli \
+  libcap xterm libxkbcommon-x11 xcb-util-cursor mesa-libGL
+mkdir -p "$(dirname "$venv")" "$sources"
+if [[ ! -e "$venv" ]]; then python3.11 -m venv "$venv"; fi
+[[ -x "$venv/bin/python" ]] || { echo "Not a Python venv: $venv" >&2; exit 1; }
+"$venv/bin/python" -m pip install "gns3-gui==$version" "gns3-server==$version" PyQt6
+"$venv/bin/python" -m pip check
+checkout() {
+  local name=$1 ref=$2 dir="$sources/$1"
+  if [[ ! -d "$dir" ]]; then
+    git clone "https://github.com/GNS3/$name.git" "$dir"
+    if [[ -n "$ref" ]]; then git -C "$dir" checkout --detach "$ref"; fi
+  elif [[ -n "$ref" && $(git -C "$dir" rev-parse HEAD) != $(git -C "$dir" rev-parse "$ref^{commit}") ]]; then
+    echo "Existing $dir does not match requested ref. Use a fresh GNS3_SOURCE_DIR." >&2; exit 1
+  fi
+  git -C "$dir" rev-parse HEAD
+}
+if ! locate_bin ubridge >/dev/null; then
+  checkout ubridge "${UBRIDGE_REF:-}"
+  make -C "$sources/ubridge" -j"$(nproc)"
+  sudo install -m 0755 "$sources/ubridge/ubridge" /usr/local/bin/ubridge
+fi
+if ! locate_bin dynamips >/dev/null; then
+  checkout dynamips "${DYNAMIPS_REF:-}"
+  cmake -S "$sources/dynamips" -B "$sources/dynamips/build"
+  cmake --build "$sources/dynamips/build" --parallel "$(nproc)"
+  sudo install -m 0755 "$sources/dynamips/build/dynamips" /usr/local/bin/dynamips
+fi
+if ! locate_bin vpcs >/dev/null; then
+  checkout vpcs "${VPCS_REF:-}"
+  (cd "$sources/vpcs/src"; bash mk.sh)
+  sudo install -m 0755 "$sources/vpcs/src/vpcs" /usr/local/bin/vpcs
+fi
+# Local aliases keep qemu-img beside QEMU without changing /usr/libexec.
+mkdir -p "$venv/gns3-tools"
+qemu=$(locate_bin qemu-system-x86_64 /usr/libexec/qemu-kvm)
+ln -sfn "$qemu" "$venv/gns3-tools/qemu-system-x86_64"
+ln -sfn "$(locate_bin qemu-img)" "$venv/gns3-tools/qemu-img"
+if getent group kvm >/dev/null; then sudo usermod -aG kvm "$(id -un)"; fi
+if $capture; then
+  for pair in 'ubridge ubridge' 'dumpcap wireshark'; do
+    read -r binary group <<< "$pair"
+    p=$(locate_bin "$binary")
+    sudo groupadd -f "$group"
+    sudo chown "root:$group" "$p"
+    sudo chmod 0750 "$p"
+    sudo setcap cap_net_admin,cap_net_raw+ep "$p"
+    sudo usermod -aG "$group" "$(id -un)"
+  done
+fi
+# Launcher wrapper also makes manually installed helpers visible to the server.
+mkdir -p "$HOME/.local/bin" "$HOME/.local/share/applications"
+launcher="$HOME/.local/bin/gns3-rhel"
+if [[ -e "$launcher" ]]; then cp -p "$launcher" "$launcher.bak.$(date +%s)"; fi
+{
+  printf '#!/usr/bin/env bash\n'
+  # shellcheck disable=SC2016
+  printf 'export PATH=%q:"$PATH"\n' "$venv/gns3-tools:$venv/bin:/usr/local/bin:/usr/bin"
+  printf 'exec %q "$@"\n' "$venv/bin/gns3"
+} > "$launcher"
+chmod 0755 "$launcher"
+# Desktop Exec grammar needs double quotes, independently of shell quoting.
+LAUNCHER="$launcher" python3.11 - <<'PY'
+import os
+from pathlib import Path
+p = Path.home()/'.local/share/applications/gns3-rhel.desktop'
+if p.exists():
+    import time
+    p.rename(str(p)+f'.bak.{time.time_ns()}')
+s = os.environ['LAUNCHER']
+for c in ('\\', '"', '`', '$'):
+    s = s.replace(c, '\\'+c)
+s = s.replace('%', '%%')
+p.write_text('[Desktop Entry]\nType=Application\nName=GNS3 (RHEL)\nExec="'+s+'"\nIcon=network-workgroup\nTerminal=false\nCategories=Network;Education;\n')
+PY
+printf '\nInstallation complete. Log out and back in for new groups.\n'
+printf 'Launch: %s\nQEMU path for GNS3 preferences: %s\n' "$launcher" "$venv/gns3-tools/qemu-system-x86_64"
+printf 'Live Wireshark capture command:\n'
+printf '%s\n' 'tail -f -c +0b "{pcap_file}" | /usr/bin/wireshark -k -i -'
+report
