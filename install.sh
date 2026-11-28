@@ -68,7 +68,18 @@ source /etc/os-release
   echo 'Installer targets x86_64 RHEL 9. Discovery works on other systems.' >&2; exit 1;
 }
 sudo -v
-# Uses currently enabled repositories. Does not add EPEL or alter subscriptions.
+# libpcap-devel is in Red Hat's CodeReady Linux Builder repository.
+# Leave existing repo configuration alone when the package is already accessible.
+if ! rpm -q libpcap-devel >/dev/null 2>&1 &&
+   ! sudo dnf -q list --available libpcap-devel >/dev/null 2>&1; then
+  if ! command -v subscription-manager >/dev/null; then
+    echo 'libpcap-devel is unavailable. Enable CodeReady Linux Builder through your repository administrator.' >&2
+    exit 1
+  fi
+  echo 'Enabling Red Hat CodeReady Linux Builder for the required build headers.'
+  sudo subscription-manager repos --enable codeready-builder-for-rhel-9-x86_64-rpms
+fi
+# No third-party repositories are added.
 sudo dnf install -y python3.11 python3.11-pip python3.11-devel gcc gcc-c++ make cmake git \
   libpcap-devel elfutils-libelf-devel qemu-kvm qemu-img wireshark wireshark-cli \
   libcap xterm libxkbcommon-x11 xcb-util-cursor mesa-libGL
