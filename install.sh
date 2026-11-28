@@ -82,7 +82,7 @@ fi
 # No third-party repositories are added.
 sudo dnf install -y python3.11 python3.11-pip python3.11-devel gcc gcc-c++ make cmake git \
   libpcap-devel elfutils-libelf-devel qemu-kvm qemu-img wireshark wireshark-cli \
-  libcap xterm tigervnc libxkbcommon-x11 xcb-util-cursor mesa-libGL
+  libcap xterm telnet tigervnc libxkbcommon-x11 xcb-util-cursor mesa-libGL
 mkdir -p "$(dirname "$venv")" "$sources"
 if [[ ! -e "$venv" ]]; then python3.11 -m venv "$venv"; fi
 [[ -x "$venv/bin/python" ]] || { echo "Not a Python venv: $venv" >&2; exit 1; }
@@ -157,6 +157,52 @@ for c in ('\\', '"', '`', '$'):
 s = s.replace('%', '%%')
 p.write_text('[Desktop Entry]\nType=Application\nName=GNS3 (RHEL)\nExec="'+s+'"\nIcon=network-workgroup\nTerminal=false\nCategories=Network;Education;\n')
 PY
+
+# GNS3 3.x stores GUI preferences as JSON, not INI.
+GNS3_CONFIG_VERSION="$version" "$venv/bin/python" - <<'CAPTURE_PY'
+import json
+import os
+import shutil
+import tempfile
+import time
+from pathlib import Path
+
+version = os.environ["GNS3_CONFIG_VERSION"]
+major_minor = ".".join(version.split(".")[:2])
+base = Path(os.environ.get("XDG_CONFIG_HOME", str(Path.home() / ".config"))) / "GNS3"
+target = base / major_minor / "gns3_gui.conf"
+legacy = base / "gns3_gui.conf"
+source = target if target.exists() else legacy if legacy.exists() else None
+if target.is_symlink() or (source is not None and source.is_symlink()):
+    raise SystemExit("Refusing to replace a symlinked GUI config; configure packet capture manually.")
+data = json.loads(source.read_text(encoding="utf-8")) if source else {"version": version, "type": "settings"}
+if not isinstance(data, dict) or not isinstance(data.get("PacketCapture", {}), dict):
+    raise SystemExit("Unexpected GUI config structure; existing preferences were left intact.")
+command = 'tail -f -c +0b "{pcap_file}" | /usr/bin/wireshark -k -i -'
+section = data.setdefault("PacketCapture", {})
+if source == target and section.get("packet_capture_reader_command") == command:
+    print(f"Wireshark live capture already configured: {target}")
+else:
+    section["packet_capture_reader_command"] = command
+    # Other capture options and every unrelated setting are preserved.
+    target.parent.mkdir(parents=True, exist_ok=True)
+    if source is not None:
+        backup = source.with_name(source.name + f".bak.{time.time_ns()}")
+        shutil.copy2(source, backup)
+        backup.chmod(0o600)
+        print(f"GUI preferences backup: {backup}")
+    fd, name = tempfile.mkstemp(prefix=".gns3-capture-", dir=target.parent)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as stream:
+            json.dump(data, stream, indent=4, sort_keys=True)
+            stream.write("\n")
+        os.replace(name, target)
+    finally:
+        if os.path.exists(name):
+            os.unlink(name)
+    print(f"Configured Wireshark live capture: {target}")
+CAPTURE_PY
+
 printf '\nInstallation complete. Log out and back in for new groups.\n'
 printf 'Launch: %s\nQEMU path for GNS3 preferences: %s\n' "$launcher" "$venv/gns3-tools/qemu-system-x86_64"
 printf 'Live Wireshark capture command:\n'
