@@ -53,11 +53,13 @@ Use an x86_64 RHEL 9 desktop, internet access, sudo and a working Red Hat
 subscription/repository configuration. Hardware virtualization must be enabled
 in firmware for KVM acceleration. A nested VM also needs nested virtualization.
 
-The script intentionally does not add third-party repositories or enable every
-CodeReady Builder repository. If DNF reports a missing development package,
-check `sudo subscription-manager repos --list` and enable the appropriate
-CodeReady Linux Builder repository for your subscription/architecture before
-rerunning. Missing dependencies stop installation; they are not silently skipped.
+The installer checks whether `libpcap-devel` is installed or available through
+enabled repositories. If it is missing, it enables Red Hat's
+`codeready-builder-for-rhel-9-x86_64-rpms` repository through
+`subscription-manager` before installing dependencies. This targets systems
+registered directly with Red Hat; Satellite/RHUI-managed systems may need their
+administrator to expose the corresponding repository. No third-party repositories
+are added. Missing dependencies stop installation; they are not silently skipped.
 
 ## First launch and existing installations
 
