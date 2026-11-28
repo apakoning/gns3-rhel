@@ -107,7 +107,8 @@ if ! locate_bin dynamips >/dev/null; then
   checkout dynamips "${DYNAMIPS_REF:-}"
   cmake -S "$sources/dynamips" -B "$sources/dynamips/build"
   cmake --build "$sources/dynamips/build" --parallel "$(nproc)"
-  sudo install -m 0755 "$sources/dynamips/build/dynamips" /usr/local/bin/dynamips
+  # Let upstream CMake install from its actual target output directory.
+  sudo cmake --install "$sources/dynamips/build" --prefix /usr/local
 fi
 if ! locate_bin vpcs >/dev/null; then
   checkout vpcs "${VPCS_REF:-}"
