@@ -3,11 +3,20 @@
 Discover and install a local GNS3 desktop lab on x86_64 Red Hat Enterprise Linux 9.
 Default GNS3 version: **3.0.6**, matching the original working RHEL 9.9 setup.
 
-**Status:** tested interactively on an x86_64 RHEL 9.9 Workstation VM.
-Verified GUI/controller startup, two VPCS nodes with successful pings, live
-Wireshark capture, Alpine ISO boot with `-enable-kvm`, and VNC console access.
-Those tests exposed fixes now included in the installer. A clean-snapshot run
-of the final revision and a full installation rerun remain pending.
+**Status:** manually tested on x86_64 RHEL 9.9 Workstation on 2026-11-28.
+The final installer completed on a second, fresh RHEL VM after Red Hat
+registration/repository access was configured. After reboot, the GUI/controller,
+two VPCS nodes, five successful ping replies and live ICMP capture in Wireshark
+were verified without manually editing the capture command.
+
+A rerun on the first test VM completed successfully and preserved the project,
+saved VPCS addresses, bidirectional ping and live capture. That VM also verified
+Alpine ISO boot, the running QEMU command with `-enable-kvm`, and VNC console
+access. Alpine/KVM was not repeated on the second fresh VM.
+Installer code tested: commit `0470064c34fed02a83b65486c0ad2d0d917856ee`
+(also present unchanged at repository revision
+`fff5858ca4f2fa6edfcbefbda4d536fcf420fc70`).
+These are interactive test results, not automated RHEL integration coverage.
 This is a community project, not an official Red Hat or GNS3 installer.
 
 ## Quick start
@@ -177,10 +186,12 @@ pgrep -af qemu
 The running Alpine QEMU command should include `-enable-kvm` or an explicit
 KVM accelerator option. QEMU boot by itself does not prove hardware acceleration.
 
-## Final clean-snapshot test
+## Repeating the clean-install test
 
 1. Save any wanted projects outside the test VM before reverting its snapshot.
-2. Restore the snapshot taken after RHEL Workstation installation and before GNS3.
+2. Restore a snapshot taken after RHEL Workstation installation and before GNS3,
+   or use a separate fresh RHEL Workstation VM. Complete Red Hat registration and
+   verify repository access before running the installer.
 3. Download the current installer and run `--check`, then
    `--install --capture-permissions` as the normal desktop user.
 4. Reboot the VM so all processes receive the new group memberships.
