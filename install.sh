@@ -82,7 +82,7 @@ fi
 # No third-party repositories are added.
 sudo dnf install -y python3.11 python3.11-pip python3.11-devel gcc gcc-c++ make cmake git \
   libpcap-devel elfutils-libelf-devel qemu-kvm qemu-img wireshark wireshark-cli \
-  libcap xterm libxkbcommon-x11 xcb-util-cursor mesa-libGL
+  libcap xterm tigervnc libxkbcommon-x11 xcb-util-cursor mesa-libGL
 mkdir -p "$(dirname "$venv")" "$sources"
 if [[ ! -e "$venv" ]]; then python3.11 -m venv "$venv"; fi
 [[ -x "$venv/bin/python" ]] || { echo "Not a Python venv: $venv" >&2; exit 1; }
