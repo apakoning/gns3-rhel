@@ -3,10 +3,12 @@
 Discover and install a local GNS3 desktop lab on x86_64 Red Hat Enterprise Linux 9.
 Default GNS3 version: **3.0.6**, matching the original working RHEL 9.9 setup.
 
-**Status:** initial installer; syntax and discovery smoke checks only. The original
-installation was assembled manually; this automated version still needs an
-end-to-end run on a fresh RHEL 9.9 machine. This is a community project, not an
-official Red Hat or GNS3 installer.
+**Status:** tested interactively on an x86_64 RHEL 9.9 Workstation VM.
+Verified GUI/controller startup, two VPCS nodes with successful pings, live
+Wireshark capture, Alpine ISO boot with `-enable-kvm`, and VNC console access.
+Those tests exposed fixes now included in the installer. A clean-snapshot run
+of the final revision and a full installation rerun remain pending.
+This is a community project, not an official Red Hat or GNS3 installer.
 
 ## Quick start
 
@@ -31,7 +33,7 @@ packages and source builds run as your normal user. Log out and back in afterwar
 
 - Reports executable paths, candidate files, configuration filenames, KVM access,
   groups, SELinux mode and existing file capabilities. Check mode makes no changes.
-- Installs Python 3.11, QEMU/KVM, Wireshark, Qt runtime libraries and build dependencies
+- Installs Python 3.11, QEMU/KVM, Wireshark, TigerVNC, Telnet, Qt runtime libraries and build dependencies
   from your currently enabled repositories.
 - Installs matching GNS3 GUI/server versions and PyQt6 in `~/venvs/gns3`.
 - Reuses helpers already on PATH. Builds missing uBridge, Dynamips and VPCS from
@@ -43,8 +45,9 @@ packages and source builds run as your normal user. Log out and back in afterwar
 - Adds the user to the existing `kvm` group. With the capture flag, grants
   `cap_net_admin,cap_net_raw` to group-restricted uBridge/dumpcap executables.
 
-It leaves existing GNS3 preferences, projects, appliances, firewall and SELinux
-policy intact. It does not start a server, install Docker, configure cloud/TAP
+It configures the standard GUI profile's Wireshark reader command automatically,
+backing up existing preferences first and preserving other settings. It leaves
+projects, appliances, firewall and SELinux policy intact. It does not start a server, install Docker, configure cloud/TAP
 networking, distribute Cisco images or create an Alpine appliance.
 
 ## Prerequisites and repositories
@@ -73,15 +76,19 @@ The same directory contains a qemu-img alias for sibling-path lookup.
 Use the discovered full paths for uBridge, Dynamips and VPCS if your preferences
 contain old values. Existing templates may retain their own QEMU paths.
 
-The installer preserves existing preferences rather than rewriting a versioned
-GUI configuration schema. Discovery searches common executable locations and
+The installer only changes the packet-capture reader command in GUI preferences;
+it does not rewrite emulator templates or controller connection settings. Discovery searches common executable locations and
 bounded subdirectories; it is not an exhaustive search of every mounted disk.
 If a helper exists elsewhere, add its directory to PATH before running.
 
 ## Wireshark live captures
 
-In GNS3's packet-capture preferences, use this command if direct opening closes
-Wireshark or does not follow a growing capture:
+The installer sets the following command in the standard profile's packet-capture
+preferences. Existing JSON preferences are backed up as `gns3_gui.conf.bak.*`.
+The file is in `$XDG_CONFIG_HOME/GNS3/3.0/`, or `~/.config/GNS3/3.0/`
+by default. Close GNS3 before running the installer so it cannot overwrite the
+new setting on exit. Named profiles or a GUI config in the working directory
+need this setting applied manually:
 
 ```text
 tail -f -c +0b "{pcap_file}" | /usr/bin/wireshark -k -i -
@@ -134,12 +141,64 @@ A partial installation is retained if a later step fails. After fixing the error
 rerun; this script does not provide transaction rollback or automatic uninstall.
 Do not delete a preexisting venv or shared helper binaries to undo an installation.
 
+## Alpine QEMU smoke test
+
+Use a legally obtained Alpine x86_64 ISO. Copy it into the RHEL machine
+running GNS3. To create a test disk, choose a new filename and run:
+
+```bash
+qemu-img create -f qcow2 "$HOME/Alpine-test.qcow2" 2G
+```
+
+Do not run this over a disk you want to preserve. In **File → Image management**,
+upload the qcow2 disk and Alpine ISO as QEMU images. Merely copying files over
+SSH or typing absolute paths into a template can produce “image could not be
+found in the controller database” with GNS3 3.0.6. Select the registered images
+through the image selector afterward.
+
+Create a local QEMU template using the executable path printed by the installer,
+512 MB RAM, one CPU, and a **VNC** console. Attach the registered disk under HDD
+and ISO under CD/DVD, then save. Drag a new instance onto the project canvas.
+Template changes do not necessarily update nodes already placed on the canvas;
+stop and configure the existing node or use a fresh instance.
+
+Start the node and open its console. TigerVNC is installed by this script.
+The Alpine live ISO should reach its login prompt; log in as `root`.
+A “No bootable device” screen means the ISO attachment/boot configuration
+still needs attention; a green node alone does not prove it booted.
+
+For nested testing, expose hardware virtualization to the RHEL guest and
+ensure its user can access `/dev/kvm`. After Alpine boots, run this **in RHEL**:
+
+```bash
+pgrep -af qemu
+```
+
+The running Alpine QEMU command should include `-enable-kvm` or an explicit
+KVM accelerator option. QEMU boot by itself does not prove hardware acceleration.
+
+## Final clean-snapshot test
+
+1. Save any wanted projects outside the test VM before reverting its snapshot.
+2. Restore the snapshot taken after RHEL Workstation installation and before GNS3.
+3. Download the current installer and run `--check`, then
+   `--install --capture-permissions` as the normal desktop user.
+4. Reboot the VM so all processes receive the new group memberships.
+5. Launch **GNS3 (RHEL)** and finish the local-controller wizard.
+6. Test two VPCS nodes, ping, and live capture without manually changing the
+   capture command. Test Alpine boot, VNC and KVM as described above.
+7. Close GNS3 and its server, rerun the installer, and confirm preferences,
+   project files and the working topology remain usable.
+
+Record the tested commit and failures before claiming the final revision passes.
+
 ## Development
 
 ```bash
 bash -n install.sh
 bash tests/smoke.sh
 shellcheck install.sh tests/smoke.sh
+python3 tests/test_capture.py
 ```
 
 CI validates shell syntax, ShellCheck and read-only smoke behavior on Ubuntu.
