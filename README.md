@@ -152,7 +152,7 @@ Do not delete a preexisting venv or shared helper binaries to undo an installati
 
 ## Alpine QEMU smoke test
 
-Use a legally obtained Alpine x86_64 ISO. Copy it into the RHEL machine
+Download the 'VIRTUAL' x86-64 ISO from [https://alpinelinux.org/downloads/](https://alpinelinux.org/downloads/). Copy it into the RHEL machine
 running GNS3. To create a test disk, choose a new filename and run:
 
 ```bash
@@ -166,8 +166,8 @@ found in the controller database” with GNS3 3.0.6. Select the registered image
 through the image selector afterward.
 
 Create a local QEMU template using the executable path printed by the installer,
-512 MB RAM, one CPU, and a **VNC** console. Attach the registered disk under HDD
-and ISO under CD/DVD, then save. Drag a new instance onto the project canvas.
+512 MB RAM, one CPU, and a **VNC** console. Attach the registered disk under HDD (select VirtIO),
+the downloaded Alpine ISO under CD/DVD, then save. Drag a new instance onto the project canvas.
 Template changes do not necessarily update nodes already placed on the canvas;
 stop and configure the existing node or use a fresh instance.
 
