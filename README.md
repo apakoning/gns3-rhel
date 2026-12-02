@@ -1,5 +1,7 @@
 # GNS3 on RHEL 9
 
+GNS3 (Graphical Network Simulator 3) is a free, open-source network simulation and emulation platform. It lets you design and test virtual networks using routers, switches, firewalls, and virtual machines, so you can practice realistic network setups without needing physical networking equipment.
+
 Discover and install a local GNS3 desktop lab on x86_64 Red Hat Enterprise Linux 9.
 Default GNS3 version: **3.0.6**, matching the original working RHEL 9.9 setup.
 
