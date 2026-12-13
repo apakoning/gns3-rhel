@@ -64,9 +64,21 @@ if [[ "$mode" == check ]]; then report; exit 0; fi
 [[ $EUID -ne 0 ]] || { echo 'Run as your normal desktop user; the script uses sudo when needed.' >&2; exit 1; }
 # shellcheck source=/dev/null
 source /etc/os-release
-[[ "$ID" == rhel && "$VERSION_ID" == 9.* && $(uname -m) == x86_64 ]] || {
-  echo 'Installer targets x86_64 RHEL 9. Discovery works on other systems.' >&2; exit 1;
+[[ "$ID" == rhel && ( "$VERSION_ID" == 9.* || "$VERSION_ID" == 10.* ) && $(uname -m) == x86_64 ]] || {
+  echo 'Installer targets x86_64 RHEL 9 or 10. Discovery works on other systems.' >&2; exit 1;
 }
+major=${VERSION_ID%%.*}
+python=python3.11
+desktop_packages=(wireshark wireshark-cli tigervnc)
+capture_pairs=('ubridge ubridge' 'dumpcap wireshark')
+if [[ "$major" == 10 ]]; then
+  python=python3
+  desktop_packages=()
+  capture_pairs=('ubridge ubridge')
+  if ! command -v wireshark >/dev/null; then
+    echo 'Wireshark is not installed; install a compatible build separately for live capture.' >&2
+  fi
+fi
 sudo -v
 # libpcap-devel is in Red Hat's CodeReady Linux Builder repository.
 # Leave existing repo configuration alone when the package is already accessible.
@@ -77,15 +89,21 @@ if ! rpm -q libpcap-devel >/dev/null 2>&1 &&
     exit 1
   fi
   echo 'Enabling Red Hat CodeReady Linux Builder for the required build headers.'
-  sudo subscription-manager repos --enable codeready-builder-for-rhel-9-x86_64-rpms
+  sudo subscription-manager repos --enable "codeready-builder-for-rhel-$major-x86_64-rpms"
 fi
 # No third-party repositories are added.
-sudo dnf install -y python3.11 python3.11-pip python3.11-devel gcc gcc-c++ make cmake git \
-  libpcap-devel elfutils-libelf-devel qemu-kvm qemu-img wireshark wireshark-cli \
-  libcap xterm telnet tigervnc libxkbcommon-x11 xcb-util-cursor mesa-libGL
+sudo dnf install -y "$python" "$python-pip" "$python-devel" gcc gcc-c++ make cmake git \
+  libpcap-devel elfutils-libelf-devel qemu-kvm qemu-img "${desktop_packages[@]}" \
+  libcap xterm telnet libxkbcommon-x11 xcb-util-cursor mesa-libGL
 mkdir -p "$(dirname "$venv")" "$sources"
-if [[ ! -e "$venv" ]]; then python3.11 -m venv "$venv"; fi
+if [[ ! -e "$venv" ]]; then "$python" -m venv "$venv"; fi
 [[ -x "$venv/bin/python" ]] || { echo "Not a Python venv: $venv" >&2; exit 1; }
+expected=3.11
+if [[ "$major" == 10 ]]; then expected=3.12; fi
+if [[ $("$venv/bin/python" -c 'import sys; print("%d.%d" % sys.version_info[:2])') != "$expected" ]]; then
+  echo "Existing venv uses a different Python version; choose a new GNS3_VENV." >&2
+  exit 1
+fi
 "$venv/bin/python" -m pip install "gns3-gui==$version" "gns3-server==$version" PyQt6
 "$venv/bin/python" -m pip check
 checkout() {
@@ -122,7 +140,7 @@ ln -sfn "$qemu" "$venv/gns3-tools/qemu-system-x86_64"
 ln -sfn "$(locate_bin qemu-img)" "$venv/gns3-tools/qemu-img"
 if getent group kvm >/dev/null; then sudo usermod -aG kvm "$(id -un)"; fi
 if $capture; then
-  for pair in 'ubridge ubridge' 'dumpcap wireshark'; do
+  for pair in "${capture_pairs[@]}"; do
     read -r binary group <<< "$pair"
     p=$(locate_bin "$binary")
     sudo groupadd -f "$group"
@@ -140,11 +158,14 @@ if [[ -e "$launcher" ]]; then cp -p "$launcher" "$launcher.bak.$(date +%s)"; fi
   printf '#!/usr/bin/env bash\n'
   # shellcheck disable=SC2016
   printf 'export PATH=%q:"$PATH"\n' "$venv/gns3-tools:$venv/bin:/usr/local/bin:/usr/bin"
+  if [[ "$major" == 10 ]]; then
+    printf '%s\n' 'export QT_QPA_PLATFORM="${QT_QPA_PLATFORM:-xcb}"'
+  fi
   printf 'exec %q "$@"\n' "$venv/bin/gns3"
 } > "$launcher"
 chmod 0755 "$launcher"
 # Desktop Exec grammar needs double quotes, independently of shell quoting.
-LAUNCHER="$launcher" python3.11 - <<'PY'
+LAUNCHER="$launcher" "$python" - <<'PY'
 import os
 from pathlib import Path
 p = Path.home()/'.local/share/applications/gns3-rhel.desktop'
