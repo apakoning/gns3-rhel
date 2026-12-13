@@ -1,8 +1,8 @@
-# GNS3 on RHEL 9
+# GNS3 on RHEL 9 and 10
 
 GNS3 (Graphical Network Simulator 3) is a free, open-source network simulation and emulation platform. It lets you design and test virtual networks using routers, switches, firewalls, and virtual machines, so you can practice realistic network setups without needing physical networking equipment.
 
-Discover and install a local GNS3 desktop lab on x86_64 Red Hat Enterprise Linux 9.
+Discover and install a local GNS3 desktop lab on x86_64 Red Hat Enterprise Linux 9 and 10.
 Default GNS3 version: **3.0.6**, matching the original working RHEL 9.9 setup.
 
 **Status:** manually tested on x86_64 RHEL 9.9 Workstation on 2026-11-28.
@@ -20,6 +20,23 @@ Installer code tested: commit `0470064c34fed02a83b65486c0ad2d0d917856ee`
 `fff5858ca4f2fa6edfcbefbda4d536fcf420fc70`).
 These are interactive test results, not automated RHEL integration coverage.
 This is a community project, not an official Red Hat or GNS3 installer.
+
+## RHEL 10.3 compatibility (preview)
+
+GNS3 3.0.6, Python 3.12, QEMU/KVM and the helper tools were used successfully
+in an interactive RHEL 10.3 setup on 2026-12-13. The updated unified installer
+has not yet undergone a fresh RHEL 10.3 integration test.
+
+On RHEL 10 the installer uses the system Python 3.12 package suite, selects
+the EL10 CodeReady Builder repository, and defaults the Qt launcher to XCB.
+It does not install or replace Wireshark, change dumpcap permissions, or
+require TigerVNC on EL10. Install a compatible Wireshark build separately
+at /usr/bin/wireshark if live capture is needed; use a separately installed
+VNC viewer or a serial-console appliance. Existing Python 3.11 venvs must
+not be reused on EL10; select a new GNS3_VENV if necessary.
+
+Alpine installation and image registration are manual smoke-test steps,
+not part of the installer. Do not disable SELinux to work around capture errors.
 
 ## Quick start
 
@@ -44,7 +61,7 @@ packages and source builds run as your normal user. Log out and back in afterwar
 
 - Reports executable paths, candidate files, configuration filenames, KVM access,
   groups, SELinux mode and existing file capabilities. Check mode makes no changes.
-- Installs Python 3.11, QEMU/KVM, Wireshark, TigerVNC, Telnet, Qt runtime libraries and build dependencies
+- Installs Python 3.11 on EL9 or Python 3.12 on EL10, QEMU/KVM, Telnet, Qt runtime libraries and build dependencies (Wireshark and TigerVNC on EL9 only)
   from your currently enabled repositories.
 - Installs matching GNS3 GUI/server versions and PyQt6 in `~/venvs/gns3`.
 - Reuses helpers already on PATH. Builds missing uBridge, Dynamips and VPCS from
@@ -54,7 +71,7 @@ packages and source builds run as your normal user. Log out and back in afterwar
 - Creates `~/.local/bin/gns3-rhel` and a GNOME application entry; preserves existing
   versions of these two generated files as timestamped backups.
 - Adds the user to the existing `kvm` group. With the capture flag, grants
-  `cap_net_admin,cap_net_raw` to group-restricted uBridge/dumpcap executables.
+  `cap_net_admin,cap_net_raw` to group-restricted uBridge executables (and dumpcap on EL9 only).
 
 It configures the standard GUI profile's Wireshark reader command automatically,
 backing up existing preferences first and preserving other settings. It leaves
@@ -63,13 +80,13 @@ networking, distribute Cisco images or create an Alpine appliance.
 
 ## Prerequisites and repositories
 
-Use an x86_64 RHEL 9 desktop, internet access, sudo and a working Red Hat
+Use an x86_64 RHEL 9 (9.2 or later) or RHEL 10 desktop, internet access, sudo and a working Red Hat
 subscription/repository configuration. Hardware virtualization must be enabled
 in firmware for KVM acceleration. A nested VM also needs nested virtualization.
 
 The installer checks whether `libpcap-devel` is installed or available through
 enabled repositories. If it is missing, it enables Red Hat's
-`codeready-builder-for-rhel-9-x86_64-rpms` repository through
+matching major-version CodeReady Builder repository (`codeready-builder-for-rhel-9-x86_64-rpms` or `codeready-builder-for-rhel-10-x86_64-rpms`) through
 `subscription-manager` before installing dependencies. This targets systems
 registered directly with Red Hat; Satellite/RHUI-managed systems may need their
 administrator to expose the corresponding repository. No third-party repositories
@@ -110,7 +127,7 @@ Wireshark to capture a physical interface. The optional dumpcap capabilities
 allow physical-interface captures by members of `wireshark`. uBridge capabilities
 allow network operations by members of `ubridge`. Only grant these groups to
 trusted lab users. Package upgrades can reset capabilities; rerun the capture
-option if needed. No SELinux disablement or permissive mode is required by this script.
+option if needed (EL10 dumpcap is managed separately). No SELinux disablement or permissive mode is required by this script.
 
 If access fails, inspect actual denials first:
 
@@ -173,7 +190,7 @@ the downloaded Alpine ISO under CD/DVD, then save. Drag a new instance onto the 
 Template changes do not necessarily update nodes already placed on the canvas;
 stop and configure the existing node or use a fresh instance.
 
-Start the node and open its console. TigerVNC is installed by this script.
+Start the node and open its console. TigerVNC is installed by this script on EL9 only. On EL10 install a compatible viewer separately.
 The Alpine live ISO should reach its login prompt; log in as `root`.
 A “No bootable device” screen means the ISO attachment/boot configuration
 still needs attention; a green node alone does not prove it booted.
@@ -216,7 +233,7 @@ python3 tests/test_capture.py
 
 CI validates shell syntax, ShellCheck and read-only smoke behavior on Ubuntu.
 It does **not** claim RHEL integration coverage. Before marking a release tested,
-verify a clean RHEL 9.9 install, a second run, QEMU boot/KVM access, VPCS links and
+verify clean RHEL 9.9 and 10.3 installs, a second run, QEMU boot/KVM access, VPCS links and
 ping, Wireshark live capture, and logout/login group activation.
 
 ## Upstream references
