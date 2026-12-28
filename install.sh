@@ -159,6 +159,8 @@ if [[ -e "$launcher" ]]; then cp -p "$launcher" "$launcher.bak.$(date +%s)"; fi
   # shellcheck disable=SC2016
   printf 'export PATH=%q:"$PATH"\n' "$venv/gns3-tools:$venv/bin:/usr/local/bin:/usr/bin"
   if [[ "$major" == 10 ]]; then
+    # Expand this setting when the generated launcher runs.
+    # shellcheck disable=SC2016
     printf '%s\n' 'export QT_QPA_PLATFORM="${QT_QPA_PLATFORM:-xcb}"'
   fi
   printf 'exec %q "$@"\n' "$venv/bin/gns3"
