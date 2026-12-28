@@ -20,6 +20,8 @@ rg_check 'QEMU'
 rg_check 'Groups:'
 rg_check 'Existing configuration'
 # Guard against accidentally hard-coding the EL9 repository or Python suite.
+# Match the literal variable in the installer source.
+# shellcheck disable=SC2016
 grep -Fq 'codeready-builder-for-rhel-$major-x86_64-rpms' install.sh
 grep -Fq 'python=python3.11' install.sh
 grep -Fq 'python=python3' install.sh
