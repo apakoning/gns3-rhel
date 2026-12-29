@@ -1,25 +1,42 @@
-# GNS3 on RHEL 9
+# GNS3 on RHEL 9 and 10
 
 GNS3 (Graphical Network Simulator 3) is a free, open-source network simulation and emulation platform. It lets you design and test virtual networks using routers, switches, firewalls, and virtual machines, so you can practice realistic network setups without needing physical networking equipment.
 
-Discover and install a local GNS3 desktop lab on x86_64 Red Hat Enterprise Linux 9.
+Discover and install a local GNS3 desktop lab on x86_64 Red Hat Enterprise Linux 9 and 10.
 Default GNS3 version: **3.0.6**, matching the original working RHEL 9.9 setup.
 
-**Status:** manually tested on x86_64 RHEL 9.9 Workstation on 2026-11-28.
-The final installer completed on a second, fresh RHEL VM after Red Hat
-registration/repository access was configured. After reboot, the GUI/controller,
-two VPCS nodes, five successful ping replies and live ICMP capture in Wireshark
-were verified without manually editing the capture command.
+**Status:** manually validated on fresh x86_64 RHEL 9.9 and RHEL 10.3 desktop VMs on 2026-12-28.
+Tested installer commit: `ebfcbb26d2dc5e638bbd59a366998230dae05a72`.
+Both systems passed installation and rerun (exit 0), GUI/local-controller startup,
+two-node VPCS ping, live ICMP capture in Wireshark, Alpine Virtual ISO boot through
+a serial console, and QEMU execution with `-enable-kvm`. SELinux remained enforcing.
+These are user-executed interactive tests reviewed from terminal output and screenshots,
+not automated RHEL integration coverage. See [validation results](docs/validation-2026-12-28.md)
+for setup steps, workarounds and limits.
 
-A rerun on the first test VM completed successfully and preserved the project,
-saved VPCS addresses, bidirectional ping and live capture. That VM also verified
-Alpine ISO boot, the running QEMU command with `-enable-kvm`, and VNC console
-access. Alpine/KVM was not repeated on the second fresh VM.
-Installer code tested: commit `0470064c34fed02a83b65486c0ad2d0d917856ee`
-(also present unchanged at repository revision
-`fff5858ca4f2fa6edfcbefbda4d536fcf420fc70`).
-These are interactive test results, not automated RHEL integration coverage.
 This is a community project, not an official Red Hat or GNS3 installer.
+
+## RHEL 10.3 support
+
+On RHEL 10 the installer uses system Python 3.12, selects the EL10 CodeReady
+Builder repository, and defaults the Qt launcher to XCB. EL9 uses Python 3.11.
+Existing Python 3.11 venvs must not be reused on EL10; select a new `GNS3_VENV`.
+
+On EL10 the installer does not install or replace Wireshark, change dumpcap
+permissions, or require TigerVNC. RHEL 10.3 AppStream provided Wireshark during
+validation. To use that packaged build:
+
+```bash
+sudo dnf install wireshark wireshark-cli
+sudo usermod -aG wireshark "$(id -un)"
+```
+
+Restart the desktop session and local server after group changes; rebooting the
+test VM resolved a server process retaining its old supplementary groups.
+Wireshark needs permission to execute dumpcap even for the piped virtual-link
+capture used here. Do not run Wireshark as root or disable SELinux.
+
+Alpine templates, ISO registration and initial controller setup remain manual.
 
 ## Quick start
 
@@ -44,7 +61,7 @@ packages and source builds run as your normal user. Log out and back in afterwar
 
 - Reports executable paths, candidate files, configuration filenames, KVM access,
   groups, SELinux mode and existing file capabilities. Check mode makes no changes.
-- Installs Python 3.11, QEMU/KVM, Wireshark, TigerVNC, Telnet, Qt runtime libraries and build dependencies
+- Installs Python 3.11 on EL9 or Python 3.12 on EL10, QEMU/KVM, Telnet, Qt runtime libraries and build dependencies (Wireshark and TigerVNC on EL9 only)
   from your currently enabled repositories.
 - Installs matching GNS3 GUI/server versions and PyQt6 in `~/venvs/gns3`.
 - Reuses helpers already on PATH. Builds missing uBridge, Dynamips and VPCS from
@@ -54,7 +71,7 @@ packages and source builds run as your normal user. Log out and back in afterwar
 - Creates `~/.local/bin/gns3-rhel` and a GNOME application entry; preserves existing
   versions of these two generated files as timestamped backups.
 - Adds the user to the existing `kvm` group. With the capture flag, grants
-  `cap_net_admin,cap_net_raw` to group-restricted uBridge/dumpcap executables.
+  `cap_net_admin,cap_net_raw` to group-restricted uBridge executables (and dumpcap on EL9 only).
 
 It configures the standard GUI profile's Wireshark reader command automatically,
 backing up existing preferences first and preserving other settings. It leaves
@@ -63,13 +80,13 @@ networking, distribute Cisco images or create an Alpine appliance.
 
 ## Prerequisites and repositories
 
-Use an x86_64 RHEL 9 desktop, internet access, sudo and a working Red Hat
+Use an x86_64 RHEL 9 (9.2 or later) or RHEL 10 desktop, internet access, sudo and a working Red Hat
 subscription/repository configuration. Hardware virtualization must be enabled
 in firmware for KVM acceleration. A nested VM also needs nested virtualization.
 
 The installer checks whether `libpcap-devel` is installed or available through
 enabled repositories. If it is missing, it enables Red Hat's
-`codeready-builder-for-rhel-9-x86_64-rpms` repository through
+matching major-version CodeReady Builder repository (`codeready-builder-for-rhel-9-x86_64-rpms` or `codeready-builder-for-rhel-10-x86_64-rpms`) through
 `subscription-manager` before installing dependencies. This targets systems
 registered directly with Red Hat; Satellite/RHUI-managed systems may need their
 administrator to expose the corresponding repository. No third-party repositories
@@ -80,6 +97,11 @@ are added. Missing dependencies stop installation; they are not silently skipped
 Close GNS3 and its local server before installation. Run **GNS3 (RHEL)** from the
 application menu or `~/.local/bin/gns3-rhel`. In the local-server setup/preferences,
 select `~/venvs/gns3/bin/gns3server` (expand `~` to your full home path).
+In GNS3 3.0.6 these settings are under **Edit → Preferences → Controller**.
+Keep the controller bound to `127.0.0.1`. If uBridge discovery fails, set its path
+to `/usr/local/bin/ubridge` before opening a project. If the server still cannot
+execute it, inspect the running server's groups; a new SSH shell does not refresh
+an existing desktop or server process. Reboot after initial installation.
 
 Set the QEMU executable in the appliance template to the full path printed at the
 end of installation: `~/venvs/gns3/gns3-tools/qemu-system-x86_64`.
@@ -110,7 +132,7 @@ Wireshark to capture a physical interface. The optional dumpcap capabilities
 allow physical-interface captures by members of `wireshark`. uBridge capabilities
 allow network operations by members of `ubridge`. Only grant these groups to
 trusted lab users. Package upgrades can reset capabilities; rerun the capture
-option if needed. No SELinux disablement or permissive mode is required by this script.
+option if needed (EL10 dumpcap is managed separately). No SELinux disablement or permissive mode is required by this script.
 
 If access fails, inspect actual denials first:
 
@@ -165,15 +187,18 @@ Do not run this over a disk you want to preserve. In **File → Image management
 upload the qcow2 disk and Alpine ISO as QEMU images. Merely copying files over
 SSH or typing absolute paths into a template can produce “image could not be
 found in the controller database” with GNS3 3.0.6. Select the registered images
-through the image selector afterward.
+through the image selector afterward. In the CD/DVD image field use the registered
+filename, such as `alpine-virt-3.25.1-x86_64.iso`, rather than an absolute local path.
+Confirm the upload appears in Image management before saving the template.
 
 Create a local QEMU template using the executable path printed by the installer,
-512 MB RAM, one CPU, and a **VNC** console. Attach the registered disk under HDD (select VirtIO),
+512 MB RAM, one CPU, and a **telnet** serial console (used in the 2026-12-28 tests).
+A VNC console is an alternative when a compatible viewer is installed. Attach the registered disk under HDD (select VirtIO),
 the downloaded Alpine ISO under CD/DVD, then save. Drag a new instance onto the project canvas.
 Template changes do not necessarily update nodes already placed on the canvas;
 stop and configure the existing node or use a fresh instance.
 
-Start the node and open its console. TigerVNC is installed by this script.
+Start the node and open its console. TigerVNC is installed by this script on EL9 only. On EL10 install a compatible viewer separately.
 The Alpine live ISO should reach its login prompt; log in as `root`.
 A “No bootable device” screen means the ISO attachment/boot configuration
 still needs attention; a green node alone does not prove it booted.
@@ -199,7 +224,7 @@ KVM accelerator option. QEMU boot by itself does not prove hardware acceleration
 4. Reboot the VM so all processes receive the new group memberships.
 5. Launch **GNS3 (RHEL)** and finish the local-controller wizard.
 6. Test two VPCS nodes, ping, and live capture without manually changing the
-   capture command. Test Alpine boot, VNC and KVM as described above.
+   capture command. Test Alpine boot, serial console and KVM as described above.
 7. Close GNS3 and its server, rerun the installer, and confirm preferences,
    project files and the working topology remain usable.
 
@@ -216,7 +241,7 @@ python3 tests/test_capture.py
 
 CI validates shell syntax, ShellCheck and read-only smoke behavior on Ubuntu.
 It does **not** claim RHEL integration coverage. Before marking a release tested,
-verify a clean RHEL 9.9 install, a second run, QEMU boot/KVM access, VPCS links and
+verify clean RHEL 9.9 and 10.3 installs, a second run, QEMU boot/KVM access, VPCS links and
 ping, Wireshark live capture, and logout/login group activation.
 
 ## Upstream references
