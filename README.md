@@ -5,38 +5,38 @@ GNS3 (Graphical Network Simulator 3) is a free, open-source network simulation a
 Discover and install a local GNS3 desktop lab on x86_64 Red Hat Enterprise Linux 9 and 10.
 Default GNS3 version: **3.0.6**, matching the original working RHEL 9.9 setup.
 
-**Status:** manually tested on x86_64 RHEL 9.9 Workstation on 2026-11-28.
-The final installer completed on a second, fresh RHEL VM after Red Hat
-registration/repository access was configured. After reboot, the GUI/controller,
-two VPCS nodes, five successful ping replies and live ICMP capture in Wireshark
-were verified without manually editing the capture command.
+**Status:** manually validated on fresh x86_64 RHEL 9.9 and RHEL 10.3 desktop VMs on 2026-12-28.
+Tested installer commit: `ebfcbb26d2dc5e638bbd59a366998230dae05a72`.
+Both systems passed installation and rerun (exit 0), GUI/local-controller startup,
+two-node VPCS ping, live ICMP capture in Wireshark, Alpine Virtual ISO boot through
+a serial console, and QEMU execution with `-enable-kvm`. SELinux remained enforcing.
+These are user-executed interactive tests reviewed from terminal output and screenshots,
+not automated RHEL integration coverage. See [validation results](docs/validation-2026-12-28.md)
+for setup steps, workarounds and limits.
 
-A rerun on the first test VM completed successfully and preserved the project,
-saved VPCS addresses, bidirectional ping and live capture. That VM also verified
-Alpine ISO boot, the running QEMU command with `-enable-kvm`, and VNC console
-access. Alpine/KVM was not repeated on the second fresh VM.
-Installer code tested: commit `0470064c34fed02a83b65486c0ad2d0d917856ee`
-(also present unchanged at repository revision
-`fff5858ca4f2fa6edfcbefbda4d536fcf420fc70`).
-These are interactive test results, not automated RHEL integration coverage.
 This is a community project, not an official Red Hat or GNS3 installer.
 
-## RHEL 10.3 compatibility (preview)
+## RHEL 10.3 support
 
-GNS3 3.0.6, Python 3.12, QEMU/KVM and the helper tools were used successfully
-in an interactive RHEL 10.3 setup on 2026-12-13. The updated unified installer
-has not yet undergone a fresh RHEL 10.3 integration test.
+On RHEL 10 the installer uses system Python 3.12, selects the EL10 CodeReady
+Builder repository, and defaults the Qt launcher to XCB. EL9 uses Python 3.11.
+Existing Python 3.11 venvs must not be reused on EL10; select a new `GNS3_VENV`.
 
-On RHEL 10 the installer uses the system Python 3.12 package suite, selects
-the EL10 CodeReady Builder repository, and defaults the Qt launcher to XCB.
-It does not install or replace Wireshark, change dumpcap permissions, or
-require TigerVNC on EL10. Install a compatible Wireshark build separately
-at /usr/bin/wireshark if live capture is needed; use a separately installed
-VNC viewer or a serial-console appliance. Existing Python 3.11 venvs must
-not be reused on EL10; select a new GNS3_VENV if necessary.
+On EL10 the installer does not install or replace Wireshark, change dumpcap
+permissions, or require TigerVNC. RHEL 10.3 AppStream provided Wireshark during
+validation. To use that packaged build:
 
-Alpine installation and image registration are manual smoke-test steps,
-not part of the installer. Do not disable SELinux to work around capture errors.
+```bash
+sudo dnf install wireshark wireshark-cli
+sudo usermod -aG wireshark "$(id -un)"
+```
+
+Restart the desktop session and local server after group changes; rebooting the
+test VM resolved a server process retaining its old supplementary groups.
+Wireshark needs permission to execute dumpcap even for the piped virtual-link
+capture used here. Do not run Wireshark as root or disable SELinux.
+
+Alpine templates, ISO registration and initial controller setup remain manual.
 
 ## Quick start
 
@@ -97,6 +97,11 @@ are added. Missing dependencies stop installation; they are not silently skipped
 Close GNS3 and its local server before installation. Run **GNS3 (RHEL)** from the
 application menu or `~/.local/bin/gns3-rhel`. In the local-server setup/preferences,
 select `~/venvs/gns3/bin/gns3server` (expand `~` to your full home path).
+In GNS3 3.0.6 these settings are under **Edit → Preferences → Controller**.
+Keep the controller bound to `127.0.0.1`. If uBridge discovery fails, set its path
+to `/usr/local/bin/ubridge` before opening a project. If the server still cannot
+execute it, inspect the running server's groups; a new SSH shell does not refresh
+an existing desktop or server process. Reboot after initial installation.
 
 Set the QEMU executable in the appliance template to the full path printed at the
 end of installation: `~/venvs/gns3/gns3-tools/qemu-system-x86_64`.
@@ -182,10 +187,13 @@ Do not run this over a disk you want to preserve. In **File → Image management
 upload the qcow2 disk and Alpine ISO as QEMU images. Merely copying files over
 SSH or typing absolute paths into a template can produce “image could not be
 found in the controller database” with GNS3 3.0.6. Select the registered images
-through the image selector afterward.
+through the image selector afterward. In the CD/DVD image field use the registered
+filename, such as `alpine-virt-3.25.1-x86_64.iso`, rather than an absolute local path.
+Confirm the upload appears in Image management before saving the template.
 
 Create a local QEMU template using the executable path printed by the installer,
-512 MB RAM, one CPU, and a **VNC** console. Attach the registered disk under HDD (select VirtIO),
+512 MB RAM, one CPU, and a **telnet** serial console (used in the 2026-12-28 tests).
+A VNC console is an alternative when a compatible viewer is installed. Attach the registered disk under HDD (select VirtIO),
 the downloaded Alpine ISO under CD/DVD, then save. Drag a new instance onto the project canvas.
 Template changes do not necessarily update nodes already placed on the canvas;
 stop and configure the existing node or use a fresh instance.
@@ -216,7 +224,7 @@ KVM accelerator option. QEMU boot by itself does not prove hardware acceleration
 4. Reboot the VM so all processes receive the new group memberships.
 5. Launch **GNS3 (RHEL)** and finish the local-controller wizard.
 6. Test two VPCS nodes, ping, and live capture without manually changing the
-   capture command. Test Alpine boot, VNC and KVM as described above.
+   capture command. Test Alpine boot, serial console and KVM as described above.
 7. Close GNS3 and its server, rerun the installer, and confirm preferences,
    project files and the working topology remain usable.
 
