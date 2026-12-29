@@ -5,6 +5,12 @@ GNS3 (Graphical Network Simulator 3) is a free, open-source network simulation a
 Discover and install a local GNS3 desktop lab on x86_64 Red Hat Enterprise Linux 9 and 10.
 Default GNS3 version: **3.0.6**, matching the original working RHEL 9.9 setup.
 
+**v1.0.1 candidate:** helper source revisions and the PyQt6/Qt/sip packages now
+have fixed defaults taken from the working RHEL 9.9 installation. Fresh installs
+of this pinned candidate on **both RHEL 9.9 and 10.3 remain pending**. The v1.0.0
+release and tag are unchanged; its successful tests do not certify this candidate.
+See the [v1.0.1 validation record](docs/validation-v1.0.1.md).
+
 **Status:** manually validated on fresh x86_64 RHEL 9.9 and RHEL 10.3 desktop VMs on 2026-12-28.
 Tested installer commit: `ebfcbb26d2dc5e638bbd59a366998230dae05a72`.
 Both systems passed installation and rerun (exit 0), GUI/local-controller startup,
@@ -63,7 +69,8 @@ packages and source builds run as your normal user. Log out and back in afterwar
   groups, SELinux mode and existing file capabilities. Check mode makes no changes.
 - Installs Python 3.11 on EL9 or Python 3.12 on EL10, QEMU/KVM, Telnet, Qt runtime libraries and build dependencies (Wireshark and TigerVNC on EL9 only)
   from your currently enabled repositories.
-- Installs matching GNS3 GUI/server versions and PyQt6 in `~/venvs/gns3`.
+- Installs matching GNS3 GUI/server versions and pinned PyQt6, Qt runtime and sip
+  packages in `~/venvs/gns3`.
 - Reuses helpers already on PATH. Builds missing uBridge, Dynamips and VPCS from
   their official GNS3 repositories and installs them in `/usr/local/bin`.
 - Finds RHEL's `/usr/libexec/qemu-kvm`. Places QEMU and qemu-img aliases together in
@@ -154,11 +161,33 @@ bash install.sh --install
 ```
 
 `UBRIDGE_REF`, `DYNAMIPS_REF` and `VPCS_REF` accept upstream tags or commit IDs.
-By default a missing checkout uses upstream's default branch at clone time;
-source installs are therefore **not fully reproducible**. Existing checkouts
-are reused without automatic pulls. Pin reviewed commits for reproducible builds.
-A requested ref mismatch on an existing checkout stops the script.
-Existing executable helpers are reused regardless of requested source refs.
+A fresh helper build checks out the exact default commit below in detached-HEAD
+mode, even if the upstream default branch has moved. Existing checkouts are reused
+without automatic pulls, but a requested-ref mismatch or tracked-file modification
+stops the script. Untracked build outputs are allowed. Use a fresh
+`GNS3_SOURCE_DIR` when intentionally selecting different refs; the installer does
+not reset your working tree. Existing executable helpers are reused regardless
+of requested source refs, so these settings do not silently replace system tools.
+
+| Input | Default | Source of value |
+| --- | --- | --- |
+| uBridge | `a0ceba278173a629f299fd48424310d2b27c51a3` (v1.3.3) | Working RHEL 9.9 checkout |
+| Dynamips | `240add2841957240133df4dfc06f6a30eb1d36b6` (v0.2.26) | Working RHEL 9.9 checkout |
+| VPCS | `489fcdb3ae4918b02f7dbd2e5c8c911fe39ad111` (v0.8.6) | Working RHEL 9.9 checkout |
+| `PYQT6_VERSION` | `6.12.2` | Working RHEL 9.9 venv |
+| `PYQT6_QT6_VERSION` | `6.12.1` | Working RHEL 9.9 venv |
+| `PYQT6_SIP_VERSION` | `13.13.2` | Working RHEL 9.9 venv |
+
+All six have environment overrides. For example, `UBRIDGE_REF=<reviewed-commit>`
+selects another helper revision, while `PYQT6_VERSION=<version>` selects another
+Python binding version. Choose compatible PyQt6, Qt runtime and sip versions
+together; pip dependency conflicts stop installation. Overrides are outside the
+default candidate's validation unless separately tested.
+
+These pins fix the selected source and GUI-stack inputs. They are not a complete
+lockfile: other GNS3 Python dependencies and RPM packages still resolve through
+the configured package repositories. The pinned candidate needs fresh validation
+on both supported RHEL test versions before publishing v1.0.1.
 
 Record the resolved source commits with:
 
@@ -237,9 +266,12 @@ bash -n install.sh
 bash tests/smoke.sh
 shellcheck install.sh tests/smoke.sh
 python3 tests/test_capture.py
+python3 tests/test_source_refs.py
+python3 tests/test_dependency_pins.py
 ```
 
-CI validates shell syntax, ShellCheck and read-only smoke behavior on Ubuntu.
+CI validates shell syntax, ShellCheck, read-only smoke behavior, isolated local
+Git checkout/ref handling and pinned dependency arguments on Ubuntu.
 It does **not** claim RHEL integration coverage. Before marking a release tested,
 verify clean RHEL 9.9 and 10.3 installs, a second run, QEMU boot/KVM access, VPCS links and
 ping, Wireshark live capture, and logout/login group activation.

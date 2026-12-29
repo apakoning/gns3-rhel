@@ -10,3 +10,5 @@ jobs:
       - run: shellcheck install.sh tests/smoke.sh
       - run: bash tests/smoke.sh
       - run: python3 tests/test_capture.py
+      - run: python3 tests/test_source_refs.py
+      - run: python3 tests/test_dependency_pins.py

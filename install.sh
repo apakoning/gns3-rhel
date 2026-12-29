@@ -9,8 +9,15 @@ Run as your desktop user, NOT with sudo. Default: read-only discovery.
 --install              Install dependencies, GNS3 3.0.6 and missing helpers.
 --capture-permissions  With --install: enable group-restricted network capabilities.
 Environment: GNS3_VENV, GNS3_VERSION, GNS3_SOURCE_DIR, UBRIDGE_REF,
-DYNAMIPS_REF, VPCS_REF. Source refs default to upstream default branches;
-existing checkouts are reused without pulling. Record commits for reproducibility.
+DYNAMIPS_REF, VPCS_REF, PYQT6_VERSION, PYQT6_QT6_VERSION, PYQT6_SIP_VERSION.
+Defaults (recorded from the working RHEL 9.9 build):
+  UBRIDGE_REF=a0ceba278173a629f299fd48424310d2b27c51a3
+  DYNAMIPS_REF=240add2841957240133df4dfc06f6a30eb1d36b6
+  VPCS_REF=489fcdb3ae4918b02f7dbd2e5c8c911fe39ad111
+  PYQT6_VERSION=6.12.2, PYQT6_QT6_VERSION=6.12.1, PYQT6_SIP_VERSION=13.13.2
+Overrides select other versions. Matching clean checkouts are reused without
+pulling; existing executable helpers are reused regardless of source refs.
+The v1.0.1 candidate still requires fresh RHEL 9.9 and 10.3 validation.
 HELP
 }
 mode=check
@@ -27,6 +34,9 @@ done
 venv=${GNS3_VENV:-$HOME/venvs/gns3}
 sources=${GNS3_SOURCE_DIR:-$HOME/src/gns3-rhel}
 version=${GNS3_VERSION:-3.0.6}
+pyqt_version=${PYQT6_VERSION:-6.12.2}
+pyqt_qt_version=${PYQT6_QT6_VERSION:-6.12.1}
+pyqt_sip_version=${PYQT6_SIP_VERSION:-13.13.2}
 export PATH="$venv/bin:$HOME/.local/bin:/usr/local/bin:/usr/bin:/usr/sbin:$PATH"
 locate_bin() {
   local name=$1 p
@@ -104,7 +114,8 @@ if [[ $("$venv/bin/python" -c 'import sys; print("%d.%d" % sys.version_info[:2])
   echo "Existing venv uses a different Python version; choose a new GNS3_VENV." >&2
   exit 1
 fi
-"$venv/bin/python" -m pip install "gns3-gui==$version" "gns3-server==$version" PyQt6
+"$venv/bin/python" -m pip install "gns3-gui==$version" "gns3-server==$version" \
+  "PyQt6==$pyqt_version" "PyQt6-Qt6==$pyqt_qt_version" "PyQt6-sip==$pyqt_sip_version"
 "$venv/bin/python" -m pip check
 checkout() {
   local name=$1 ref=$2 dir="$sources/$1"
@@ -114,22 +125,25 @@ checkout() {
   elif [[ -n "$ref" && $(git -C "$dir" rev-parse HEAD) != $(git -C "$dir" rev-parse "$ref^{commit}") ]]; then
     echo "Existing $dir does not match requested ref. Use a fresh GNS3_SOURCE_DIR." >&2; exit 1
   fi
+  if [[ -n $(git -C "$dir" status --porcelain --untracked-files=no) ]]; then
+    echo "Existing $dir has tracked changes. Use a fresh GNS3_SOURCE_DIR." >&2; exit 1
+  fi
   git -C "$dir" rev-parse HEAD
 }
 if ! locate_bin ubridge >/dev/null; then
-  checkout ubridge "${UBRIDGE_REF:-}"
+  checkout ubridge "${UBRIDGE_REF:-a0ceba278173a629f299fd48424310d2b27c51a3}"
   make -C "$sources/ubridge" -j"$(nproc)"
   sudo install -m 0755 "$sources/ubridge/ubridge" /usr/local/bin/ubridge
 fi
 if ! locate_bin dynamips >/dev/null; then
-  checkout dynamips "${DYNAMIPS_REF:-}"
+  checkout dynamips "${DYNAMIPS_REF:-240add2841957240133df4dfc06f6a30eb1d36b6}"
   cmake -S "$sources/dynamips" -B "$sources/dynamips/build"
   cmake --build "$sources/dynamips/build" --parallel "$(nproc)"
   # Let upstream CMake install from its actual target output directory.
   sudo cmake --install "$sources/dynamips/build" --prefix /usr/local
 fi
 if ! locate_bin vpcs >/dev/null; then
-  checkout vpcs "${VPCS_REF:-}"
+  checkout vpcs "${VPCS_REF:-489fcdb3ae4918b02f7dbd2e5c8c911fe39ad111}"
   (cd "$sources/vpcs/src"; bash mk.sh)
   sudo install -m 0755 "$sources/vpcs/src/vpcs" /usr/local/bin/vpcs
 fi
