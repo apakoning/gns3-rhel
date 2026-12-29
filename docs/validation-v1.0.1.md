@@ -74,9 +74,15 @@ Follow the README's clean-install procedure using the candidate branch's exact
 commit, run with no version/ref overrides, and record `--check` before installation.
 Reboot to activate groups; keep the documented separate EL10 Wireshark setup.
 
-After installation, record actual input state on each VM:
+Run the following from the candidate installer repository on each test VM. Record
+its commit **before** running the installer, then record the helper commits and
+complete `pip freeze` output after installation (use the same candidate checkout
+throughout the run):
 
 ```bash
+# Before installation, from the installer repository:
+git rev-parse HEAD
+# After installation:
 cat /etc/redhat-release
 for name in ubridge dynamips vpcs; do
   printf '%s: ' "$name"
@@ -89,6 +95,12 @@ done
 ```
 
 Adjust paths only if explicit location overrides were used, and record them.
-Save the candidate commit, outputs and runtime results with the validation record.
-Publish a new v1.0.1 only after both clean installations and runtime checks pass;
-do not move, delete or retag v1.0.0.
+Save the candidate installer commit, all three helper commits, complete `pip freeze`
+output and runtime results separately for each RHEL version. If `install.sh` changes
+after those tests, repeat clean-install and runtime validation on both versions
+before tagging. Record the exact final commit to be tagged; any documentation-only
+commits after testing must preserve the tested installer bytes and keep the tested
+installer commit identifiable.
+
+Publish a new v1.0.1 only after both clean installations and runtime checks pass
+for the final installer. Do not move, delete or retag v1.0.0.

@@ -203,6 +203,16 @@ A partial installation is retained if a later step fails. After fixing the error
 rerun; this script does not provide transaction rollback or automatic uninstall.
 Do not delete a preexisting venv or shared helper binaries to undo an installation.
 
+## Upgrading from v1.0.0
+
+Rerunning v1.0.1 does **not** replace existing uBridge, Dynamips or VPCS binaries
+with the pinned builds: helpers already found on PATH are reused. After a partial
+installation, a missing helper may still have an old source checkout at another
+commit; the pinned-ref check then stops installation. Selecting a fresh
+`GNS3_SOURCE_DIR` resolves that checkout mismatch, but does **not** replace helpers
+that are already installed. Use clean test VMs to validate the pinned builds;
+do not remove shared helper binaries from a working host just to force a rebuild.
+
 ## Alpine QEMU smoke test
 
 Download the 'VIRTUAL' x86-64 ISO from [https://alpinelinux.org/downloads/](https://alpinelinux.org/downloads/). Copy it into the RHEL machine
@@ -257,7 +267,11 @@ KVM accelerator option. QEMU boot by itself does not prove hardware acceleration
 7. Close GNS3 and its server, rerun the installer, and confirm preferences,
    project files and the working topology remain usable.
 
-Record the tested commit and failures before claiming the final revision passes.
+For each RHEL test run, record the candidate installer commit, all three helper
+checkout commits, complete `pip freeze` output, and failures alongside the runtime
+results. If the installer changes after testing, repeat validation of that changed
+installer on both RHEL versions before tagging. Tag only the final validated
+installer revision; do not assume earlier results cover a later code change.
 
 ## Development
 
